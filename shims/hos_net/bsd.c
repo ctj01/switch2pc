@@ -41,6 +41,7 @@ enum {
     BSD_SOCK_NONBLOCK = 0x20000000,
     BSD_O_NONBLOCK = 0x800, /* HOS value (what libnx sends), not FreeBSD 0x4 */
     BSD_SOL_SOCKET = 0xffff,
+    BSD_SO_NOSIGPIPE = 0x0800,
     BSD_MSG_DONTWAIT = 0x80,
     BSD_MSG_WAITALL = 0x40,
     BSD_MSG_NOSIGNAL = 0x20000,
@@ -412,6 +413,20 @@ static hos_result do_poll(hos_ipc_ctx *ctx) {
 static hos_result do_sockopt(hos_ipc_ctx *ctx, int set) {
     HOST_OR_EBADF(in_i32(ctx, 0), h);
     int level = in_i32(ctx, 1), opt = in_i32(ctx, 2), llevel, lopt;
+    if (level == BSD_SOL_SOCKET && opt == BSD_SO_NOSIGPIPE) {
+        /* Every translated send already uses MSG_NOSIGNAL, so this option has
+         * no host-side work. Report it as enabled for getsockopt callers. */
+        if (set) {
+            return reply(ctx, 0, 0);
+        }
+        int32_t enabled = 1;
+        hos_ipc_buffer b = out_buf(ctx, 0);
+        socklen_t len = b.size < sizeof(enabled) ? (socklen_t)b.size : (socklen_t)sizeof(enabled);
+        if (b.addr) {
+            memcpy((void *)b.addr, &enabled, len);
+        }
+        return reply_len(ctx, 0, 0, len);
+    }
     if (!sockopt_to_linux(level, opt, &llevel, &lopt)) {
         HOS_LOGW(MOD, "%ssockopt(level %#x, option %#x) unknown", set ? "set" : "get", level, opt);
         reply_bsd(ctx, ENOPROTOOPT);
