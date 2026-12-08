@@ -10,7 +10,6 @@
  "ipc:applet:ILibraryAppletCreator:0": {
   "apps": [
    "account",
-   "hb-appstore",
    "software-keyboard",
    "spacenx"
   ],
