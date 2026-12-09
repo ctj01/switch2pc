@@ -10,8 +10,8 @@
  "ipc:applet:ILibraryAppletCreator:0": {
   "apps": [
    "account",
-   "software-keyboard",
-   "spacenx"
+   "sdl2-simple",
+   "software-keyboard"
   ],
   "number": 14,
   "state": "open",
