@@ -599,3 +599,35 @@ TEST(ipc_malformed_messages) {
     ASSERT_EQ(r.x[0], HOS_KERNEL_SESSION_CLOSED);
     ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
 }
+
+TEST(ipc_applet_library_applet_creator) {
+    init_once();
+    uint32_t sm = connect_sm();
+    ipc_response resp;
+
+    uint32_t oe = get_service(sm, "appletOE");
+    ASSERT_TRUE(oe != 0);
+
+    ipc_request req = {.type = IPC_TYPE_REQUEST, .cmd = 0, .send_pid = 1}; /* OpenApplicationProxy */
+    ASSERT_EQ(ipc_call(oe, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t proxy = resp.move_handles[0];
+
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 11, .send_pid = 1}; /* GetLibraryAppletCreator */
+    ASSERT_EQ(ipc_call(proxy, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t creator = resp.move_handles[0];
+
+    uint32_t args[2] = {0x01000000u, 0}; /* AppletId, LibraryAppletMode */
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 0, .data = args, .data_size = sizeof(args)};
+    ASSERT_EQ(ipc_call(creator, &req, &resp), 0); /* CreateLibraryAppletOld */
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t accessor = resp.move_handles[0];
+    ASSERT_TRUE(accessor != 0);
+
+    ASSERT_EQ(call(0x16, accessor, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, creator, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, proxy, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, oe, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
