@@ -257,7 +257,39 @@ static const hos_service_class g_audio_controller_class = {
     .dispatch = audio_controller_dispatch,
 };
 
-/* ---- IDisplayController, ILibraryAppletCreator, IDebugFunctions ---------------------- */
+/* ---- ILibraryAppletAccessor ------------------------------------------------------ */
+
+static hos_result library_applet_accessor_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    return hos_ipc_unimplemented(obj, ctx);
+}
+
+static const hos_service_class g_library_applet_accessor_class = {
+    .name = "applet:ILibraryAppletAccessor",
+    .dispatch = library_applet_accessor_dispatch,
+};
+
+/* ---- ILibraryAppletCreator ------------------------------------------------------- */
+
+static hos_result library_applet_creator_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    switch (ctx->cmd) {
+    case 0: /* CreateLibraryAppletOld: AppletId, LibraryAppletMode -> ILibraryAppletAccessor */ {
+        uint32_t args[2];
+        if (!hos_ipc_in_read(ctx, 0, args, sizeof(args))) {
+            return HOS_KERNEL_INVALID_SIZE;
+        }
+        return hos_ipc_return_object(ctx, hos_ipc_object_new(&g_library_applet_accessor_class, NULL));
+    }
+    default:
+        return hos_ipc_unimplemented(obj, ctx);
+    }
+}
+
+static const hos_service_class g_library_applet_creator_class = {
+    .name = "applet:ILibraryAppletCreator",
+    .dispatch = library_applet_creator_dispatch,
+};
+
+/* ---- IDisplayController, IDebugFunctions ----------------------------------------- */
 
 static hos_result stub_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
     return hos_ipc_unimplemented(obj, ctx);
@@ -265,11 +297,6 @@ static hos_result stub_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
 
 static const hos_service_class g_display_controller_class = {
     .name = "applet:IDisplayController",
-    .dispatch = stub_dispatch,
-};
-
-static const hos_service_class g_library_applet_creator_class = {
-    .name = "applet:ILibraryAppletCreator",
     .dispatch = stub_dispatch,
 };
 
