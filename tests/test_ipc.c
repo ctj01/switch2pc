@@ -170,6 +170,78 @@ TEST(ipc_account_ns_pdm) {
     ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
 }
 
+/* ILibraryAppletCreator::CreateStorage (command 10) hands out an IStorage whose
+ * accessor reads and writes the bytes the app put there. */
+TEST(ipc_applet_storage) {
+    init_once();
+    uint32_t sm = connect_sm();
+    ipc_response resp;
+
+    uint32_t applet = get_service(sm, "appletOE");
+    ASSERT_TRUE(applet != 0);
+    ipc_request req = {.type = IPC_TYPE_REQUEST, .cmd = 0}; /* OpenApplicationProxy */
+    ASSERT_EQ(ipc_call(applet, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t proxy = resp.move_handles[0];
+
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 11}; /* GetLibraryAppletCreator */
+    ASSERT_EQ(ipc_call(proxy, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t creator = resp.move_handles[0];
+
+    int64_t size = 0x20;
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 10, .data = &size, .data_size = 8};
+    ASSERT_EQ(ipc_call(creator, &req, &resp), 0); /* CreateStorage */
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t storage = resp.move_handles[0];
+
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 0}; /* IStorage::Open */
+    ASSERT_EQ(ipc_call(storage, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t accessor = resp.move_handles[0];
+
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 0}; /* IStorageAccessor::GetSize */
+    ASSERT_EQ(ipc_call(accessor, &req, &resp), 0);
+    int64_t got_size;
+    memcpy(&got_size, resp.data, 8);
+    ASSERT_EQ(got_size, size);
+
+    /* HIPC descriptors only carry 39-bit addresses; keep the buffers in the HOS heap. */
+    hos_svc_regs hr = call(0x01, 0, 0x200000, 0, 0);
+    ASSERT_EQ(hr.x[0], 0);
+    uint8_t *buffer = (uint8_t *)hr.x[1];
+    for (int i = 0; i < 8; i++) {
+        buffer[i] = (uint8_t)(i + 1);
+    }
+    int64_t offset = 4;
+    req = (ipc_request){.type = IPC_TYPE_REQUEST,
+                        .cmd = 10, /* Write */
+                        .data = &offset,
+                        .data_size = 8,
+                        .x_buf = buffer,
+                        .x_size = 8};
+    ASSERT_EQ(ipc_call(accessor, &req, &resp), 0);
+
+    memset(buffer, 0, 8);
+    req = (ipc_request){.type = IPC_TYPE_REQUEST,
+                        .cmd = 11, /* Read */
+                        .data = &offset,
+                        .data_size = 8,
+                        .c_buf = buffer,
+                        .c_size = 8};
+    ASSERT_EQ(ipc_call(accessor, &req, &resp), 0);
+    for (int i = 0; i < 8; i++) {
+        ASSERT_EQ(buffer[i], i + 1);
+    }
+
+    ASSERT_EQ(call(0x16, accessor, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, storage, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, creator, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, proxy, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, applet, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
+
 /* The shared font: a shared memory handle, a loaded state and one font per type
  * (its size depends on whether the host has a TrueType font to serve). */
 TEST(ipc_pl_shared_font) {
