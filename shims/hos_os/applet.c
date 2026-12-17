@@ -1,12 +1,14 @@
 /*
  * appletOE / appletAE: the applet manager, as seen by an application that is
  * always in the foreground on a handheld unit. Setters succeed, getters return
- * the quiet default, events are created on demand. Anything with real
- * behaviour (library applets, storages) is reported as unimplemented.
+ * the quiet default, events are created on demand. Library applets are still
+ * reported as unimplemented; the storages passed to them are in-memory buffers.
  */
 
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 
 #include "common/hos_log.h"
 #include "hos_ipc.h"
@@ -257,7 +259,164 @@ static const hos_service_class g_audio_controller_class = {
     .dispatch = audio_controller_dispatch,
 };
 
-/* ---- IDisplayController, ILibraryAppletCreator, IDebugFunctions ---------------------- */
+/* ---- ILibraryAppletCreator, IStorage ------------------------------------------------- */
+
+typedef struct applet_storage {
+    uint8_t *data;
+    size_t map_size;
+    int64_t size;
+    int refs;
+} applet_storage;
+
+static pthread_mutex_t g_storage_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void storage_ref(applet_storage *s) {
+    pthread_mutex_lock(&g_storage_lock);
+    s->refs++;
+    pthread_mutex_unlock(&g_storage_lock);
+}
+
+static void storage_unref(applet_storage *s) {
+    pthread_mutex_lock(&g_storage_lock);
+    int last = (--s->refs == 0);
+    pthread_mutex_unlock(&g_storage_lock);
+    if (last) {
+        munmap(s, s->map_size);
+    }
+}
+
+static applet_storage *storage_new(int64_t size) {
+    if (size < 0 || (uint64_t)size > SIZE_MAX - sizeof(applet_storage)) {
+        return NULL;
+    }
+    size_t map_size = sizeof(applet_storage) + (size_t)size;
+    applet_storage *s =
+        mmap(NULL, map_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (s == MAP_FAILED) {
+        return NULL;
+    }
+    s->data = (uint8_t *)(s + 1);
+    s->map_size = map_size;
+    s->size = size;
+    s->refs = 1;
+    return s;
+}
+
+static const hos_ipc_buffer *find_buffer(const hos_ipc_buffer *bufs, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        if (bufs[i].addr && bufs[i].size) {
+            return &bufs[i];
+        }
+    }
+    return n ? &bufs[0] : NULL;
+}
+
+static const hos_ipc_buffer *in_buffer(const hos_ipc_ctx *ctx) {
+    const hos_ipc_buffer *b = find_buffer(ctx->x, ctx->num_x);
+    return b ? b : find_buffer(ctx->a, ctx->num_a);
+}
+
+static const hos_ipc_buffer *out_buffer(const hos_ipc_ctx *ctx) {
+    const hos_ipc_buffer *b = find_buffer(ctx->c, ctx->num_c);
+    return b ? b : find_buffer(ctx->b, ctx->num_b);
+}
+
+static const hos_service_class g_storage_accessor_class;
+
+static hos_result storage_accessor_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    applet_storage *s = obj->ctx;
+    switch (ctx->cmd) {
+    case 0: /* GetSize */
+        hos_ipc_out_write(ctx, &s->size, 8);
+        return HOS_RESULT_SUCCESS;
+    case 10: /* Write(s64 offset, buffer) */
+    case 11: { /* Read(s64 offset, buffer) */
+        int64_t offset;
+        if (!hos_ipc_in_read(ctx, 0, &offset, 8)) {
+            return HOS_KERNEL_INVALID_ARGUMENT;
+        }
+        const hos_ipc_buffer *b = ctx->cmd == 10 ? in_buffer(ctx) : out_buffer(ctx);
+        size_t n = b ? (size_t)b->size : 0;
+        if (offset < 0 || (uint64_t)offset > (uint64_t)s->size ||
+            n > (size_t)(s->size - offset)) {
+            return HOS_KERNEL_OUT_OF_RANGE;
+        }
+        if (n && !b->addr) {
+            return HOS_KERNEL_INVALID_POINTER;
+        }
+        if (n && ctx->cmd == 10) {
+            memcpy(s->data + offset, (const void *)b->addr, n);
+        } else if (n) {
+            memcpy((void *)b->addr, s->data + offset, n);
+        }
+        return HOS_RESULT_SUCCESS;
+    }
+    default:
+        return hos_ipc_unimplemented(obj, ctx);
+    }
+}
+
+static void storage_accessor_destroy(hos_object *obj) {
+    storage_unref(obj->ctx);
+}
+
+static const hos_service_class g_storage_accessor_class = {
+    .name = "applet:IStorageAccessor",
+    .dispatch = storage_accessor_dispatch,
+    .destroy = storage_accessor_destroy,
+};
+
+static hos_result storage_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    applet_storage *s = obj->ctx;
+    switch (ctx->cmd) {
+    case 0: { /* Open */
+        storage_ref(s);
+        hos_object *o = hos_ipc_object_new(&g_storage_accessor_class, s);
+        if (!o) {
+            storage_unref(s);
+            return HOS_KERNEL_OUT_OF_RESOURCE;
+        }
+        return hos_ipc_return_object(ctx, o);
+    }
+    default:
+        return hos_ipc_unimplemented(obj, ctx);
+    }
+}
+
+static void storage_destroy(hos_object *obj) {
+    storage_unref(obj->ctx);
+}
+
+static const hos_service_class g_storage_class = {
+    .name = "applet:IStorage",
+    .dispatch = storage_dispatch,
+    .destroy = storage_destroy,
+};
+
+static hos_result library_applet_creator_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    switch (ctx->cmd) {
+    case 10: { /* CreateStorage */
+        int64_t size;
+        if (!hos_ipc_in_read(ctx, 0, &size, 8)) {
+            return HOS_KERNEL_INVALID_ARGUMENT;
+        }
+        applet_storage *s = storage_new(size);
+        if (!s) {
+            return size < 0 ? HOS_KERNEL_INVALID_SIZE : HOS_KERNEL_OUT_OF_MEMORY;
+        }
+        hos_object *o = hos_ipc_object_new(&g_storage_class, s);
+        if (!o) {
+            storage_unref(s);
+            return HOS_KERNEL_OUT_OF_RESOURCE;
+        }
+        return hos_ipc_return_object(ctx, o);
+    }
+    default:
+        return hos_ipc_unimplemented(obj, ctx);
+    }
+}
+
+/* ---- IDisplayController, IDebugFunctions --------------------------------------------- */
 
 static hos_result stub_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
     return hos_ipc_unimplemented(obj, ctx);
@@ -270,7 +429,7 @@ static const hos_service_class g_display_controller_class = {
 
 static const hos_service_class g_library_applet_creator_class = {
     .name = "applet:ILibraryAppletCreator",
-    .dispatch = stub_dispatch,
+    .dispatch = library_applet_creator_dispatch,
 };
 
 static const hos_service_class g_debug_functions_class = {
