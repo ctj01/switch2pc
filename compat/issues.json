@@ -7,15 +7,24 @@
   "state": "open",
   "url": "https://github.com/ctj01/switch2pc/issues/19"
  },
- "ipc:applet:ILibraryAppletCreator:0": {
+ "ipc:applet:ILibraryAppletAccessor:0": {
   "apps": [
    "account",
+   "sdl2-simple",
    "software-keyboard",
    "spacenx"
   ],
-  "number": 14,
+  "number": 32,
   "state": "open",
-  "url": "https://github.com/ctj01/switch2pc/issues/14"
+  "url": "https://github.com/ctj01/switch2pc/issues/32"
+ },
+ "ipc:applet:ILibraryAppletAccessor:30": {
+  "apps": [
+   "software-keyboard"
+  ],
+  "number": 33,
+  "state": "open",
+  "url": "https://github.com/ctj01/switch2pc/issues/33"
  },
  "ipc:applet:ILibraryAppletCreator:10": {
   "apps": [
@@ -106,14 +115,5 @@
   "number": 28,
   "state": "open",
   "url": "https://github.com/ctj01/switch2pc/issues/28"
- },
- "sockopt:0xffff:0x800": {
-  "apps": [
-   "curl-example",
-   "hb-appstore"
-  ],
-  "number": 17,
-  "state": "open",
-  "url": "https://github.com/ctj01/switch2pc/issues/17"
  }
 }
