@@ -934,5 +934,18 @@
    "runs": 22
   },
   "total": 26
+ },
+ {
+  "date": "2026-12-25",
+  "generated_at": "2026-12-25T09:58:00Z",
+  "switch2pc_commit": "1db73aa",
+  "counts": {
+   "build-failed": 0,
+   "crash": 1,
+   "boots": 0,
+   "renders": 3,
+   "runs": 22
+  },
+  "total": 26
  }
 ]
