@@ -11,8 +11,7 @@
   "apps": [
    "account",
    "sdl2-simple",
-   "software-keyboard",
-   "spacenx"
+   "software-keyboard"
   ],
   "number": 32,
   "state": "open",
