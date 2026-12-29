@@ -40,7 +40,7 @@ static hos_svc_regs call(uint32_t id, uint64_t x0, uint64_t x1, uint64_t x2, uin
 }
 
 static uint32_t connect_sm(void) {
-    hos_svc_regs r = call(0x1F, 0, (uint64_t) "sm:", 0, 0);
+    hos_svc_regs r = call(0x1F, 0, (uint64_t)"sm:", 0, 0);
     return r.x[0] == 0 ? (uint32_t)r.x[1] : 0;
 }
 
@@ -69,7 +69,7 @@ TEST(ipc_connect_named_port) {
     init_once();
     uint32_t sm = connect_sm();
     ASSERT_TRUE(sm != 0);
-    hos_svc_regs r = call(0x1F, 0, (uint64_t) "nope", 0, 0);
+    hos_svc_regs r = call(0x1F, 0, (uint64_t)"nope", 0, 0);
     ASSERT_EQ(r.x[0], HOS_KERNEL_NOT_FOUND);
     r = call(0x16, sm, 0, 0, 0);
     ASSERT_EQ(r.x[0], HOS_RESULT_SUCCESS);
@@ -680,18 +680,21 @@ TEST(ipc_applet_library_applet_creator) {
     uint32_t oe = get_service(sm, "appletOE");
     ASSERT_TRUE(oe != 0);
 
-    ipc_request req = {.type = IPC_TYPE_REQUEST, .cmd = 0, .send_pid = 1}; /* OpenApplicationProxy */
+    ipc_request req = {
+        .type = IPC_TYPE_REQUEST, .cmd = 0, .send_pid = 1}; /* OpenApplicationProxy */
     ASSERT_EQ(ipc_call(oe, &req, &resp), 0);
     ASSERT_EQ(resp.num_move, 1);
     uint32_t proxy = resp.move_handles[0];
 
-    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 11, .send_pid = 1}; /* GetLibraryAppletCreator */
+    req = (ipc_request){
+        .type = IPC_TYPE_REQUEST, .cmd = 11, .send_pid = 1}; /* GetLibraryAppletCreator */
     ASSERT_EQ(ipc_call(proxy, &req, &resp), 0);
     ASSERT_EQ(resp.num_move, 1);
     uint32_t creator = resp.move_handles[0];
 
     uint32_t args[2] = {0x01000000u, 0}; /* AppletId, LibraryAppletMode */
-    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 0, .data = args, .data_size = sizeof(args)};
+    req =
+        (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 0, .data = args, .data_size = sizeof(args)};
     ASSERT_EQ(ipc_call(creator, &req, &resp), 0); /* CreateLibraryAppletOld */
     ASSERT_EQ(resp.num_move, 1);
     uint32_t accessor = resp.move_handles[0];

@@ -329,7 +329,7 @@ static hos_result storage_accessor_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
     case 0: /* GetSize */
         hos_ipc_out_write(ctx, &s->size, 8);
         return HOS_RESULT_SUCCESS;
-    case 10: /* Write(s64 offset, buffer) */
+    case 10:   /* Write(s64 offset, buffer) */
     case 11: { /* Read(s64 offset, buffer) */
         int64_t offset;
         if (!hos_ipc_in_read(ctx, 0, &offset, 8)) {
@@ -337,8 +337,7 @@ static hos_result storage_accessor_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
         }
         const hos_ipc_buffer *b = ctx->cmd == 10 ? in_buffer(ctx) : out_buffer(ctx);
         size_t n = b ? (size_t)b->size : 0;
-        if (offset < 0 || (uint64_t)offset > (uint64_t)s->size ||
-            n > (size_t)(s->size - offset)) {
+        if (offset < 0 || (uint64_t)offset > (uint64_t)s->size || n > (size_t)(s->size - offset)) {
             return HOS_KERNEL_OUT_OF_RANGE;
         }
         if (n && !b->addr) {
@@ -413,7 +412,8 @@ static hos_result library_applet_creator_dispatch(hos_object *obj, hos_ipc_ctx *
         if (!hos_ipc_in_read(ctx, 0, args, sizeof(args))) {
             return HOS_KERNEL_INVALID_SIZE;
         }
-        return hos_ipc_return_object(ctx, hos_ipc_object_new(&g_library_applet_accessor_class, NULL));
+        return hos_ipc_return_object(ctx,
+                                     hos_ipc_object_new(&g_library_applet_accessor_class, NULL));
     }
     case 10: { /* CreateStorage */
         int64_t size;
