@@ -40,7 +40,7 @@ static hos_svc_regs call(uint32_t id, uint64_t x0, uint64_t x1, uint64_t x2, uin
 }
 
 static uint32_t connect_sm(void) {
-    hos_svc_regs r = call(0x1F, 0, (uint64_t)"sm:", 0, 0);
+    hos_svc_regs r = call(0x1F, 0, (uint64_t) "sm:", 0, 0);
     return r.x[0] == 0 ? (uint32_t)r.x[1] : 0;
 }
 
@@ -69,7 +69,7 @@ TEST(ipc_connect_named_port) {
     init_once();
     uint32_t sm = connect_sm();
     ASSERT_TRUE(sm != 0);
-    hos_svc_regs r = call(0x1F, 0, (uint64_t)"nope", 0, 0);
+    hos_svc_regs r = call(0x1F, 0, (uint64_t) "nope", 0, 0);
     ASSERT_EQ(r.x[0], HOS_KERNEL_NOT_FOUND);
     r = call(0x16, sm, 0, 0, 0);
     ASSERT_EQ(r.x[0], HOS_RESULT_SUCCESS);
